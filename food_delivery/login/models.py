@@ -1,11 +1,10 @@
 from django.db import models
 
-
-# Create your models here.
-class login(models.Model):
-    role_status=[('customer','customer'),
+role_status=[('customer','customer'),
                  ('delivery_person','Delivery_person'),
                  ('restaurant_manager','Restaurant_manager')]
+class login(models.Model):
+    
     username=models.CharField(max_length=50)
     password=models.CharField(max_length=128)
     role=models.CharField(max_length=20,choices=role_status,default='customer')
@@ -17,6 +16,11 @@ class login(models.Model):
         models.UniqueConstraint(
             fields=['username', 'role'],
             name='unique_username_role'
+        ),
+        models.CheckConstraint(
+            condition=models.Q(role__in=[value for value,label in role_status ]),
+            violation_error_message="Enter the correct role",
+            name="valid_login_role"
         )
         ]
     def __str__(self):
