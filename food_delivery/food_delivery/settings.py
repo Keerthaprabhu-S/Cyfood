@@ -46,7 +46,7 @@ INSTALLED_APPS = [
     'delivery',
     'orders',
     'restaurants',
-    'users',
+    'customers',   
     'wallet',
     'rest_framework',
 ]
