@@ -5,5 +5,4 @@ class locationSerializer(serializers.ModelSerializer):
         model=location
         fields="__all__"
   
-    def validate_district(self,value):
-        return value.upper()
+   

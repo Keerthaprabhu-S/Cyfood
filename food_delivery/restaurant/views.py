@@ -1,9 +1,13 @@
 from django.shortcuts import render
-from .models import restaurant
-from .serializers import restaurantSerializer
+from .models import restaurant,food
+from .serializers import restaurantSerializer,foodSerializer
 from rest_framework.viewsets import ModelViewSet
 class restaurantViewset(ModelViewSet):
     queryset=restaurant.objects.all()
     serializer_class=restaurantSerializer
-    lookup_field = 'phone'
+    
+class foodViewset(ModelViewSet):
+    queryset=food.objects.all()
+    serializer_class=foodSerializer
+
 

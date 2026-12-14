@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from login.models import login
 from location.models import location
-from .models import restaurant
+from .models import restaurant,food
 class restaurantSerializer(serializers.ModelSerializer):
     state=serializers.CharField(max_length=50,write_only=True)
     district=serializers.CharField(max_length=50,write_only=True)
@@ -28,7 +28,7 @@ class restaurantSerializer(serializers.ModelSerializer):
         try:
             location_obj=location.objects.get(state=state,district=district.upper())
         except location.DoesNotExist:
-            location_obj=location.objects.create(state=state,district=district)
+            location_obj=location.objects.create(state=state,district=district.upper())
 
         if login_obj.role != 'restaurant':
             raise serializers.ValidationError(
@@ -45,7 +45,34 @@ class restaurantSerializer(serializers.ModelSerializer):
             location=location_obj,
             **validated_data
         )
+class foodSerializer(serializers.ModelSerializer):
+    phone= serializers.RegexField(
+    regex=r'^[0-9]{10}\Z',
+    write_only=True,
+    error_messages={
+        'invalid': 'Phone number must contain exactly 10 digits.'
+    }
+)
+    class Meta:
+        model=food
+        fields="__all__"
+        read_only_fields=['restaurant']
+    def create(self,data):
+        phone=data.pop('phone')
+        try :
+            restaurant_obj=restaurant.objects.get(phone=phone)
+        except restaurant.DoesNotExist:
+            raise serializers.ValidationError(
+                            "restaurant does not exist"
+                        )
+        return food.objects.create(
+        restaurant=restaurant_obj,
+        **data )
+
         
+
+
+            
     
         
 

@@ -44,7 +44,7 @@ class location(models.Model):
     state=models.CharField(max_length=50,choices=STATE_CHOICES)
     district=models.CharField(max_length=50)
     def __str__(self):
-          return f"{self.state}-{self.district}"
+          return f"{self.state} - {self.district}"
     class Meta:
             constraints = [
                 models.CheckConstraint(
@@ -60,4 +60,7 @@ class location(models.Model):
                         ),]
             db_table='location'
             ordering=['state']
+    def save(self, *args, **kwargs):
+        self.district = self.district.strip().upper()
+        super().save(*args, **kwargs)
 
