@@ -1,4 +1,6 @@
 from django.shortcuts import get_object_or_404
+from django.contrib.auth.hashers import check_password
+from rest_framework.views import APIView
 from django.urls import reverse
 from rest_framework import viewsets,status
 from rest_framework.response import Response
@@ -45,6 +47,40 @@ class loginViewset(viewsets.ViewSet):
          obj=get_object_or_404(login,username=username,role=role)
          obj.delete()
          return Response(status=204)
-         
+class LoginView(APIView):
+
+    def post(self, request):
+        username = request.data.get('username')
+        password = request.data.get('password')
+        role=request.data.get('role')
+
+        if not username or not password or not role:
+            return Response(
+                {"message": "Username ,password and role are required"},
+                status=400
+            )
+
+        try:
+            obj = login.objects.get(username=username,role=role)
+        except login.DoesNotExist:
+            return Response(
+                {"message": "Invalid credentials"},
+                status=401
+            )
+
+        if check_password(password, obj.password):
+            return Response(
+                {"message": "Login successful"},
+                status=200
+            )
+
+        return Response(
+            {"message": "Invalid credentials"},
+            status=401
+        )
+                  
+
+        
+                        
 
     
