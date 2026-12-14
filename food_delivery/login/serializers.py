@@ -5,7 +5,7 @@ from .models import login
 class loginSerializer(serializers.Serializer):
     role_status=[('customer','customer'),
                      ('delivery_person','Delivery_person'),
-                     ('restaurant_manager','Restaurant_manager')]
+                     ('restaurant','Restaurant')]
     username=serializers.CharField(min_length=5,max_length=50)
     password=serializers.CharField(max_length=10,min_length=8, write_only=True, trim_whitespace=False)
     role=serializers.ChoiceField(choices=role_status,default='customer')

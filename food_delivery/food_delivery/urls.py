@@ -22,4 +22,5 @@ urlpatterns = [
     path('api/',include('login.urls')),
     path('api/',include('customers.urls')),
     path('api/',include('restaurant.urls')),
+    path('api/',include('delivery_person.urls')),
 ]

@@ -5,4 +5,5 @@ from rest_framework.viewsets import ModelViewSet
 class restaurantViewset(ModelViewSet):
     queryset=restaurant.objects.all()
     serializer_class=restaurantSerializer
+    lookup_field = 'phone'
 

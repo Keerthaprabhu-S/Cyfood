@@ -1,49 +1,11 @@
 from django.db import models
 from django.core.validators import RegexValidator
-STATE_CHOICES = [
-    ("Andhra Pradesh", "Andhra Pradesh"),
-    ("Arunachal Pradesh", "Arunachal Pradesh"),
-    ("Assam", "Assam"),
-    ("Bihar", "Bihar"),
-    ("Chhattisgarh", "Chhattisgarh"),
-    ("Goa", "Goa"),
-    ("Gujarat", "Gujarat"),
-    ("Haryana", "Haryana"),
-    ("Himachal Pradesh", "Himachal Pradesh"),
-    ("Jharkhand", "Jharkhand"),
-    ("Karnataka", "Karnataka"),
-    ("Kerala", "Kerala"),
-    ("Madhya Pradesh", "Madhya Pradesh"),
-    ("Maharashtra", "Maharashtra"),
-    ("Manipur", "Manipur"),
-    ("Meghalaya", "Meghalaya"),
-    ("Mizoram", "Mizoram"),
-    ("Nagaland", "Nagaland"),
-    ("Odisha", "Odisha"),
-    ("Punjab", "Punjab"),
-    ("Rajasthan", "Rajasthan"),
-    ("Sikkim", "Sikkim"),
-    ("Tamil Nadu", "Tamil Nadu"),
-    ("Telangana", "Telangana"),
-    ("Tripura", "Tripura"),
-    ("Uttar Pradesh", "Uttar Pradesh"),
-    ("Uttarakhand", "Uttarakhand"),
-    ("West Bengal", "West Bengal"),
-    ("Andaman and Nicobar Islands", "Andaman and Nicobar Islands"),
-    ("Chandigarh", "Chandigarh"),
-    ("Dadra and Nagar Haveli and Daman and Diu",
-     "Dadra and Nagar Haveli and Daman and Diu"),
-    ("Delhi", "Delhi"),
-    ("Jammu and Kashmir", "Jammu and Kashmir"),
-    ("Ladakh", "Ladakh"),
-    ("Lakshadweep", "Lakshadweep"),
-    ("Puducherry", "Puducherry"),
-]
+from location.models import location
+from login.models import login
 food_choice=[('veg','Veg'),('non_veg','Non_veg'),('both','Both')]
-class restaurant(models.Model):
-    
-    state=models.CharField(max_length=50,choices=STATE_CHOICES)
-    district=models.CharField(max_length=50)
+class restaurant(models.Model): 
+    location=models.ForeignKey(location,on_delete=models.PROTECT,related_name='restaurent_location')
+    res_login=models.OneToOneField(login,on_delete=models.CASCADE,related_name='restaurant_login')   
     address=models.TextField(
     max_length=1000,    
     blank=True, default=""
@@ -68,14 +30,10 @@ class restaurant(models.Model):
     
 
     class Meta:
+        db_table='restaurant'
+        ordering=['name']
         constraints = [
-            models.CheckConstraint(
-                condition=models.Q(
-                    state__in=[value for value, label in STATE_CHOICES],
-                      ),
-                violation_error_message="Enter correct state",
-                name="valid_state"
-            ),
+            
             models.CheckConstraint(
                 condition=models.Q(
                     food_type__in=[value for value,label in food_choice]
@@ -85,3 +43,5 @@ class restaurant(models.Model):
             ),
 
     ]
+    def __str__(self):
+        return self.name

@@ -10,14 +10,14 @@ class loginViewset(viewsets.ViewSet):
         if serializer.is_valid():
             obj =serializer.save()
             registration_urls = {
-            'customer': 'customer:customer-list',
-            'delivery_person': 'driver:driver-list',
-            'restaurant_manager': 'restaurant:restaurant-list'
-            }
+                        'customer': 'customer:customer-list',
+                        'delivery_person': 'delivery_person:delivery-list',
+                        'restaurant': 'restaurant:restaurant-list'
+                        }
+                     
             return Response({
             "message": "Login registered successfully",
-            "login_id": obj.id,
-            "role": obj.role,
+            
             "next_step": {
                 "method": "POST",
                 "url": reverse(registration_urls[obj.role])

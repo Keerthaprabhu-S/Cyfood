@@ -2,7 +2,7 @@ from django.db import models
 
 role_status=[('customer','customer'),
                  ('delivery_person','Delivery_person'),
-                 ('restaurant_manager','Restaurant_manager')]
+                 ('restaurant','Restaurant')]
 class login(models.Model):
     
     username=models.CharField(max_length=50)
@@ -24,5 +24,5 @@ class login(models.Model):
         )
         ]
     def __str__(self):
-        return self.username
+        return f"{self.username}-{self.role}"
 

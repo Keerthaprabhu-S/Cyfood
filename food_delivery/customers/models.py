@@ -1,8 +1,10 @@
 from django.db import models
 from django.core.validators import RegexValidator
+from login.models import login
 
 
 class customers(models.Model):
+    cus_login=models.OneToOneField(login,on_delete=models.CASCADE,related_name='customer')
     name = models.CharField(max_length=50)
     email = models.EmailField(max_length=100, unique=True)
 
@@ -17,10 +19,10 @@ class customers(models.Model):
         ]
     )
 
-    created_at = models.DateTimeField(auto_now_add=True)
+    
 
     class Meta:
-        db_table = 'customers'
+        db_table = 'customer'
         ordering = ['name']
 
     def __str__(self):
