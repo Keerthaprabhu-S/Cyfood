@@ -1,8 +1,10 @@
 from django.db import models
 from login.models import login
+from location.models import location
 from django.core.validators import RegexValidator
 choice_status=[('available','Available'),('not_available','Not_available')]
 class delivery_person(models.Model):
+    location=models.ForeignKey(location,on_delete=models.PROTECT,related_name='delivery_person_location')
     delivery_login=models.OneToOneField(login,on_delete=models.CASCADE,related_name='delivery')  
     name=models.CharField(max_length=100)
     phone=models.CharField(max_length=10,
