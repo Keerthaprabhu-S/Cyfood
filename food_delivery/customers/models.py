@@ -1,10 +1,11 @@
 from django.db import models
 from django.core.validators import RegexValidator
-from login.models import login
+
+from django.conf import settings
 
 
 class customers(models.Model):
-    cus_login=models.OneToOneField(login,on_delete=models.CASCADE,related_name='customer')
+    cus_login=models.OneToOneField(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,related_name='customer')
     name = models.CharField(max_length=50)
     email = models.EmailField(max_length=100, unique=True)
 

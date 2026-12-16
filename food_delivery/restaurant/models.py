@@ -1,11 +1,12 @@
 from django.db import models
 from django.core.validators import RegexValidator
 from location.models import location
-from login.models import login
+from django.conf import settings
+
 food_choice=[('veg','Veg'),('non_veg','Non_veg'),('both','Both')]
 class restaurant(models.Model): 
     location=models.ForeignKey(location,on_delete=models.PROTECT,related_name='restaurent_location')
-    res_login=models.OneToOneField(login,on_delete=models.CASCADE,related_name='restaurant_login')   
+    res_login=models.OneToOneField(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,related_name='restaurant_login')   
     address=models.TextField(
     max_length=1000,    
     blank=True, default=""

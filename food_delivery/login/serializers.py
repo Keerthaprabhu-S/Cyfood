@@ -1,31 +1,25 @@
 from rest_framework import serializers
-from rest_framework.validators import UniqueTogetherValidator
-from django.contrib.auth.hashers import make_password
-from .models import login
-class loginSerializer(serializers.Serializer):
-    role_status=[('customer','customer'),
-                     ('delivery_person','Delivery_person'),
-                     ('restaurant','Restaurant')]
-    username=serializers.CharField(min_length=5,max_length=50)
-    password=serializers.CharField(max_length=100,min_length=8, write_only=True, trim_whitespace=False)
-    role=serializers.ChoiceField(choices=role_status,default='customer')
-    created_at=serializers.DateTimeField(read_only=True)
+from django.contrib.auth import get_user_model
 
+
+User = get_user_model()
+class loginSerializer(serializers.ModelSerializer):
     class Meta:
-        validators = [
-                     UniqueTogetherValidator(
-                         queryset=login.objects.all(),
-                         fields=['username','role'],
-                          message="username already exists for this role "
-                     )
-        ]
+        model = User
+        fields = ['username', 'password','role']
+        extra_kwargs = {
+            'password': {'write_only': True,
+                         }
+            
+        }
+
+       
     def create(self, validated_data):
-        validated_data['password'] = make_password(validated_data['password'])
-        return login.objects.create(**validated_data)
+      return User.objects.create_user(**validated_data)
     def update(self, instance, validated_data):
         instance.username = validated_data.get('username', instance.username)
-        instance.role = validated_data.get('role', instance.role)
+        
         if 'password' in validated_data:
-            instance.password = make_password(validated_data['password'])
+            instance.set_password(validated_data['password'])
         instance.save()
         return instance

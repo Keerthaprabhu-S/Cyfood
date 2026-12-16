@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 from pathlib import Path
 import os
 from dotenv import load_dotenv
+from datetime import timedelta
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR/".env")
 
@@ -48,7 +49,10 @@ INSTALLED_APPS = [
     'restaurant',   
     'location',
     'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
+    
 ]
+AUTH_USER_MODEL ='login.login'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -61,7 +65,16 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'food_delivery.urls'
-
+REST_FRAMEWORK={'DEFAULT_AUTHENTICATION_CLASSES': [
+    'rest_framework_simplejwt.authentication.JWTAuthentication',
+],'DEFAULT_PERMISSION_CLASSES': [
+    'rest_framework.permissions.IsAuthenticated',
+],}
+SIMPLE_JWT={'ACCESS_TOKEN_LIFETIME':timedelta(minutes=50),
+            'REFRESH_TOKEN_LIFETIME':timedelta(days=1),
+            'AUTH_HEADER_TYPES':('Bearer',),
+            'ROTATE_REFRESH_TOKENS': True,
+'BLACKLIST_AFTER_ROTATION': True,}
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
