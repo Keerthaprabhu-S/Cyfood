@@ -14,7 +14,7 @@ urlpatterns=[path('login_register/',loginViewset.as_view({'post':'create'}),name
     path('token/refresh/',TokenRefreshView.as_view(),name='refresh'),
     path('token/verify/',TokenVerifyView.as_view(),name='token_verify'),
     path(
-    'api/logout/',
+    'logout/',
     TokenBlacklistView.as_view(),
     name='token_blacklist'
 ),

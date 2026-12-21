@@ -1,4 +1,4 @@
-from django.shortcuts import render
+
 from .models import delivery_person
 from .serializers import deliverySerializer
 from rest_framework.viewsets import ModelViewSet
