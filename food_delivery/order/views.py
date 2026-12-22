@@ -3,21 +3,37 @@ from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
 from login.permissions import Iscustomer
 from .serializer import LocationSerializer
-from restaurant.models import restaurant
-from delivery_person.models import delivery_person
 from restaurant.models import food, restaurant
+from delivery_person.models import delivery_person
 from .distance import calculate_distance
 from math import cos, radians
+from django.core.cache import cache
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers
 
-
+@extend_schema(tags=["Order"])
 class res_avai_viewset(viewsets.ViewSet):
     permission_classes = [Iscustomer]
 
+    @extend_schema(
+        request=LocationSerializer,
+        summary="Find nearby restaurants",
+       
+    )
+
     def create(self, request):
+
         serializer = LocationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         data = serializer.validated_data
+
+        key = f"profile_{request.user.id}"
+
+        cache.set(key, {
+            'stage': 'location',
+            **data
+        }, timeout=6000)
 
         state = data['state']
         latitude = float(data['latitude'])
@@ -25,12 +41,11 @@ class res_avai_viewset(viewsets.ViewSet):
 
         radius = 10
 
-        # Bounding box calculation
         lat_diff = radius / 111
         lon_diff = radius / (111 * cos(radians(latitude)))
 
         restaurant_objs = restaurant.objects.filter(
-            location__state=state,
+            state=state,
             latitude__range=(
                 latitude - lat_diff,
                 latitude + lat_diff
@@ -43,12 +58,22 @@ class res_avai_viewset(viewsets.ViewSet):
 
         if not restaurant_objs.exists():
             return Response(
-                {'message': 'No nearby restaurants available in your state '},
+                {'message': 'No nearby restaurants available in your state'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        restaurant_objs = restaurant_objs.filter(
+            available='opened'
+        )
+
+        if not restaurant_objs.exists():
+            return Response(
+                {'message': 'No nearby restaurants are opened'},
                 status=status.HTTP_404_NOT_FOUND
             )
 
         del_objs = delivery_person.objects.filter(
-            location__state=state
+            state=state
         )
 
         if not del_objs.exists():
@@ -59,13 +84,13 @@ class res_avai_viewset(viewsets.ViewSet):
 
         nearby_restaurants = []
 
-        # Haversine distance calculation
         for res in restaurant_objs:
+
             distance = calculate_distance(
                 latitude,
                 longitude,
-                res.latitude,
-                res.longitude
+                float(res.latitude),
+                float(res.longitude)
             )
 
             if distance <= radius:
@@ -75,7 +100,15 @@ class res_avai_viewset(viewsets.ViewSet):
                     'distance': round(distance, 2)
                 })
 
-        nearby_restaurants.sort(key=lambda x: x['distance'])
+        if not nearby_restaurants:
+            return Response(
+                {'message': 'No restaurants within 10 km'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        nearby_restaurants.sort(
+            key=lambda x: x['distance']
+        )
 
         return Response(
             nearby_restaurants,
@@ -83,36 +116,136 @@ class res_avai_viewset(viewsets.ViewSet):
         )
 
 
-class del_avai_viewset(viewsets.ViewSet):
+@extend_schema(tags=["Order"])
+class foodsViewset(viewsets.ViewSet):
     permission_classes = [Iscustomer]
+
+    @extend_schema(
+        request=inline_serializer(
+            name="FoodAvailabilityRequest",
+            fields={
+                "restaurant": serializers.IntegerField()
+            }
+        ),
+        summary="Get available food items",
+       
+    )
 
     def create(self, request):
 
+        res_id = request.data.get('restaurant')
+
+        if not restaurant.objects.filter(
+            id=res_id,
+            available='opened'
+        ).exists():
+            return Response(
+                {'message': 'Select a valid opened restaurant'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        food_obj = food.objects.filter(
+            restaurant=res_id,
+            food_status='available'
+        )
+
+        if not food_obj.exists():
+            return Response(
+                {
+                    'message': 'No food items available. '
+                               'Please select another restaurant'
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        return Response(
+            list(food_obj.values(
+                'id', 'name', 'price', 'type'
+            )),
+            status=status.HTTP_200_OK
+        )
+
+
+@extend_schema(tags=["Order"])
+class del_avai_viewset(viewsets.ViewSet):
+    permission_classes = [Iscustomer]
+
+    @extend_schema(
+        request=inline_serializer(
+            name="DeliveryAvailabilityRequest",
+            fields={
+                "restaurant_id": serializers.IntegerField(),
+                "food_list": inline_serializer(
+                    name="OrderFoodItem",
+                    fields={
+                        "food_id": serializers.IntegerField(),
+                        "quantity": serializers.IntegerField(min_value=1)
+                    },
+                    many=True
+                )
+            }
+        ),
+        summary="Check delivery availability and generate order summary",
+       
+    )
+
+    def create(self, request):
+
+        key = f"profile_{request.user.id}"
+
+        location_data = cache.get(key)
+
+        if location_data is None:
+            return Response(
+                {
+                    'message': 'Location expired. '
+                               'Please select your location again'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         res_obj = get_object_or_404(
             restaurant,
-            id=request.data.get('restaurant_id')
+            id=request.data.get('restaurant_id'),
+            state=location_data['state'],
+            available='opened'
         )
 
         food_list = request.data.get('food_list')
 
-        if not food_list:
+        if not isinstance(food_list, list) or not food_list:
             return Response(
-                {'message': 'Please select food items'},
+                {'message': 'Please select valid food items'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         latitude = float(res_obj.latitude)
         longitude = float(res_obj.longitude)
 
+        customer_latitude = float(location_data['latitude'])
+        customer_longitude = float(location_data['longitude'])
+
+        customer_distance = calculate_distance(
+            latitude,
+            longitude,
+            customer_latitude,
+            customer_longitude
+        )
+
+        if customer_distance > 10:
+            return Response(
+                {'message': 'Delivery location is outside the range'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         radius = 5
 
-        # Bounding box calculation
         lat_diff = radius / 111
         lon_diff = radius / (111 * cos(radians(latitude)))
 
         del_objs = delivery_person.objects.filter(
-            location__state=res_obj.location.state,
-            status__in=['available', 'busy'],
+            state=res_obj.state,
+            person_status__in=['available', 'busy'],
             latitude__range=(
                 latitude - lat_diff,
                 latitude + lat_diff
@@ -123,108 +256,109 @@ class del_avai_viewset(viewsets.ViewSet):
             )
         )
 
-        available_persons = []
-        busy_persons = []
+        if not del_objs.exists():
+            return Response(
+                {'message': 'No nearby delivery persons'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
 
-        for person in del_objs:
+        del_avai = del_objs.filter(
+            person_status='available'
+        )
+
+        if not del_avai.exists():
+            return Response(
+                {
+                    'message': 'All nearby delivery persons are busy. '
+                               'Please try again later or select another restaurant.'
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        available_persons = []
+
+        for person in del_avai:
+
             distance = calculate_distance(
                 latitude,
                 longitude,
-                person.latitude,
-                person.longitude
+                float(person.latitude),
+                float(person.longitude)
             )
 
             if distance <= radius:
+                available_persons.append(person)
 
-                if person.status == 'available':
-                    available_persons.append(person)
-
-                elif person.status == 'busy':
-                    busy_persons.append(person)
-
-        if available_persons or busy_persons:
-
-            food_charge = 0
-            order_food_list = []
-
-            # Validate food items and calculate food charge
-            for item in food_list:
-
-                food_id = item.get('food_id')
-                quantity = item.get('quantity')
-
-                if type(quantity) is not int or quantity <= 0:
-                    return Response(
-                        {'message': 'Invalid quantity'},
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
-
-                food_obj = get_object_or_404(
-                    food,
-                    id=food_id,
-                    restaurant=res_obj
-                )
-
-                amount = food_obj.price * quantity
-                food_charge += amount
-
-                order_food_list.append({
-                    'food_id': food_obj.id,
-                    'food_name': food_obj.name,
-                    'price': food_obj.price,
-                    'quantity': quantity,
-                    'amount': amount
-                })
-            customer_latitude = float(request.data['latitude'])
-            customer_longitude = float(request.data['longitude'])
-
-            # Calculate restaurant-to-customer distance
-            distance = calculate_distance(
-                res_obj.latitude,
-                res_obj.longitude,
-                customer_latitude,
-                customer_longitude
+        if not available_persons:
+            return Response(
+                {'message': 'No available delivery person within 5 km'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
             )
 
-            if distance > 10:
+        food_charge = 0
+        order_food_list = []
+
+        for item in food_list:
+
+            if not isinstance(item, dict):
                 return Response(
-                    {'message': 'Delivery location is outside the range'},
+                    {'message': 'Invalid food item'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # Calculate delivery charge
-            delivery_charge = 20 + round(distance * 5)
+            food_id = item.get('food_id')
+            quantity = item.get('quantity')
 
-            # Calculate total amount
-            total_amount = food_charge + delivery_charge
+            if type(quantity) is not int or quantity <= 0:
+                return Response(
+                    {'message': 'Invalid quantity'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
-            # Calculate settlement amounts
-            restaurant_amount = round(food_charge * 0.90)
-
-            delivery_person_amount = round(delivery_charge * 0.80)
-
-            platform_amount = (
-                total_amount
-                - restaurant_amount
-                - delivery_person_amount
+            food_obj = get_object_or_404(
+                food,
+                id=food_id,
+                restaurant=res_obj,
+                food_status='available'
             )
 
-            # Return order summary
-            return Response({
-                'restaurant_id': res_obj.id,
-                'restaurant_name': res_obj.name,
-                'food_list': order_food_list,
-                'distance': round(distance, 2),
-                'food_charge': food_charge,
-                'delivery_charge': delivery_charge,
-                'total_amount': total_amount,
-                'delivery_available': bool(available_persons),
-                'can_wait': not available_persons and bool(busy_persons),
-                'next':'proceed/halt'
-            }, status=status.HTTP_200_OK)
-        return Response({
-            'delivery_available': False,
-            'can_wait': False,
-            'message': 'No nearby delivery persons available. '
-                       'Please select another restaurant.'
-        }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            amount = food_obj.price * quantity
+            food_charge += amount
+
+            order_food_list.append({
+                'food_id': food_obj.id,
+                'food_name': food_obj.name,
+                'price': food_obj.price,
+                'quantity': quantity,
+                'amount': amount
+            })
+
+        delivery_charge = 20 + round(customer_distance * 5)
+
+        total_amount = food_charge + delivery_charge
+
+        order_summary = {
+            
+            'restaurant_id': res_obj.id,
+            'restaurant_name': res_obj.name,
+            'state': location_data['state'],
+            'address': location_data['address'],
+            'latitude': customer_latitude,
+            'longitude': customer_longitude,
+            'food_list': order_food_list,
+            'distance': round(customer_distance, 2),
+            'food_charge': food_charge,
+            'delivery_charge': delivery_charge,
+            'total_amount': total_amount
+        }
+
+        cache.set(
+            key,
+            order_summary,
+            timeout=9000
+        )
+
+        return Response(
+            order_summary,
+            status=status.HTTP_200_OK
+        )

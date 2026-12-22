@@ -52,7 +52,8 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt.token_blacklist',
     'order',
     'payment',
-    'order_request'
+    'drf_spectacular',
+    
     
 ]
 AUTH_USER_MODEL ='login.login'
@@ -72,8 +73,9 @@ REST_FRAMEWORK={'DEFAULT_AUTHENTICATION_CLASSES': [
     'rest_framework_simplejwt.authentication.JWTAuthentication',
 ],'DEFAULT_PERMISSION_CLASSES': [
     'rest_framework.permissions.IsAuthenticated',
-],}
-SIMPLE_JWT={'ACCESS_TOKEN_LIFETIME':timedelta(minutes=50),
+],
+'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',}
+SIMPLE_JWT={'ACCESS_TOKEN_LIFETIME':timedelta(minutes=500),
             'REFRESH_TOKEN_LIFETIME':timedelta(days=1),
             'AUTH_HEADER_TYPES':('Bearer',),
             'ROTATE_REFRESH_TOKENS': True,
@@ -92,7 +94,13 @@ TEMPLATES = [
         },
     },
 ]
-
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'food_delivery_cache',
+        'TIMEOUT': 600,
+    }
+}
 WSGI_APPLICATION = 'food_delivery.wsgi.application'
 
 
@@ -151,3 +159,8 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Food Delivery API',
+    'DESCRIPTION': 'Food Delivery Backend API Documentation',
+    'SERVE_INCLUDE_SCHEMA': False,
+}

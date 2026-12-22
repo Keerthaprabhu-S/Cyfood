@@ -1,7 +1,7 @@
 from django.shortcuts import get_object_or_404
 from django.contrib.auth import get_user_model
-
-from rest_framework.permissions import AllowAny,IsAuthenticated
+from drf_spectacular.utils import extend_schema
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from django.urls import reverse
 from rest_framework import viewsets, status
 from rest_framework.response import Response
@@ -11,6 +11,7 @@ from .permissions import Isowner
 User = get_user_model()
 
 
+@extend_schema(tags=["Login"])
 class loginViewset(viewsets.ViewSet):
 
     def get_permissions(self):
@@ -18,12 +19,16 @@ class loginViewset(viewsets.ViewSet):
             return [AllowAny()]
         return [IsAuthenticated(), Isowner()]
 
+    @extend_schema(
+        request=loginSerializer,
+        summary="Register a new user",
+        auth=[]
+    )
     def create(self, request):
         serializer = loginSerializer(data=request.data)
 
         if serializer.is_valid():
             serializer.save()
-
 
             return Response({
                 "message": "Login registered successfully",
@@ -37,7 +42,11 @@ class loginViewset(viewsets.ViewSet):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
-    
+
+    @extend_schema(
+        request=loginSerializer,
+        summary="Update login details"
+    )
     def partial_update(self, request, username):
         obj = get_object_or_404(
             User, username=username
@@ -62,6 +71,3 @@ class loginViewset(viewsets.ViewSet):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
-
-    
-

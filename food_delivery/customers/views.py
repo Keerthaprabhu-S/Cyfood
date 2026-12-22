@@ -10,6 +10,10 @@ class customerViewset(ModelViewSet):
     permission_classes = [Iscustomer,IsCustomerOwner]
     lookup_field = 'cus_login__username'
     lookup_url_kwarg = 'username'
+    def get_queryset(self):
+        return customers.objects.filter(
+            cus_login=self.request.user
+        )
     def perform_create(self, serializer):
      serializer.save(cus_login=self.request.user)
     

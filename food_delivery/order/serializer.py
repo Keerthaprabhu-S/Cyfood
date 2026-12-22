@@ -1,9 +1,8 @@
 from rest_framework import serializers
 
-from .models import order,order_list
+from .models import order,order_items
 class LocationSerializer(serializers.Serializer):
-    state = serializers.CharField()
-    district = serializers.CharField()
+    state = serializers.CharField()    
     address = serializers.CharField(max_length=1000)
     latitude = serializers.DecimalField(
         max_digits=9, decimal_places=6,
