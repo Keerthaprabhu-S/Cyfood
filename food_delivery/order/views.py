@@ -1,15 +1,19 @@
 from rest_framework import viewsets, status
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
-from login.permissions import Iscustomer
+from login.permissions import Iscustomer,Isdelivery_person,Isrestaurant
 from .serializer import LocationSerializer
 from restaurant.models import food, restaurant
+from restaurant.permissions import IsrestaurantOwner
 from delivery_person.models import delivery_person
 from .distance import calculate_distance
 from math import cos, radians
 from django.core.cache import cache
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
+from django.utils import timezone
+from django.db import transaction as db_transaction
+from .models import order
 
 @extend_schema(tags=["Order"])
 class res_avai_viewset(viewsets.ViewSet):
@@ -360,5 +364,218 @@ class del_avai_viewset(viewsets.ViewSet):
 
         return Response(
             order_summary,
+            status=status.HTTP_200_OK
+        )
+@extend_schema(tags=["Delivery Person"])
+class delivery_orders(viewsets.ViewSet):
+    permission_classes=[Isdelivery_person]
+    @extend_schema(
+    
+    summary="View nearby available orders",
+    request=None,
+    responses=None
+   
+)
+    def list(self,request):
+        del_obj=delivery_person.objects.get(delivery_login=request.user)
+        if del_obj.person_status!='available':
+            return Response({"message":"you are currently busy or not available"},status=status.HTTP_400_BAD_REQUEST)
+        del_latitude=float(del_obj.latitude)
+        del_longitude=float(del_obj.longitude)
+        radius=8
+        lat_diff=radius/111
+        lon_diff=radius/(111*cos(radians(del_latitude)))
+        order_list=order.objects.filter(status='pending', restaurant__latitude__range=(
+                del_latitude - lat_diff,
+                del_latitude + lat_diff
+            ),
+            restaurant__longitude__range=(
+                del_longitude - lon_diff,
+                del_longitude + lon_diff
+            ),restaurant__state=del_obj.state,expire_time__gt=timezone.now())
+        
+        orders = []
+
+        for items in order_list:
+            restaurant_distance = calculate_distance(
+                del_latitude,
+                del_longitude,
+                float(items.restaurant.latitude),
+                float(items.restaurant.longitude)
+            )
+
+            if restaurant_distance <= radius:
+                orders.append({
+                    "order_id": items.pk,
+                    "expire_time": items.expire_time,
+                    "restaurant_distance": round(restaurant_distance, 2),
+                    "delivery_distance": round(calculate_distance(
+                        float(items.restaurant.latitude),
+                        float(items.restaurant.longitude),
+                        float(items.latitude),
+                        float(items.longitude)
+                    ), 2),
+                    "delivery_charge": items.delivery_charge
+                })
+
+        if not orders:
+            return Response(
+                {"message": "No orders available now. Come back later"},
+                status=status.HTTP_200_OK
+            )
+
+        return Response(
+            {"available_orders": orders},
+            status=status.HTTP_200_OK
+        )
+@extend_schema(tags=["Delivery Person"])
+class order_acceptance(viewsets.ViewSet):
+    permission_classes = [Isdelivery_person]
+
+    @extend_schema(
+        summary="Accept an available order",
+      
+        request=inline_serializer(
+            name="OrderAcceptanceRequest",
+            fields={
+                "order_id": serializers.IntegerField(min_value=1)
+            }
+        ),
+        responses=None
+    )
+    def create(self, request):
+        order_id = request.data.get('order_id')
+
+        if not order_id:
+            return Response(
+                {"message": "Order ID is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if type(order_id) is not int or order_id <= 0:
+            return Response(
+                {"message": "Order ID must be a positive integer"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        with db_transaction.atomic():
+
+            del_obj = get_object_or_404(
+                delivery_person.objects.select_for_update(),
+                delivery_login=request.user
+            )
+
+            if del_obj.person_status != 'available':
+                return Response(
+                    {"message": "You are currently busy or not available"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            order_obj = get_object_or_404(
+                order.objects.select_for_update(),
+                pk=order_id
+            )
+
+            if order_obj.status != 'pending':
+                return Response(
+                    {"message": "Order is not available. Select another order"},
+                    status=status.HTTP_409_CONFLICT
+                )
+
+            if order_obj.expire_time <= timezone.now():
+                return Response(
+                    {"message": "Order has expired"},
+                    status=status.HTTP_409_CONFLICT
+                )
+
+            if order_obj.restaurant.state != del_obj.state:
+                return Response(
+                    {"message": "Order is outside your state"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            distance = calculate_distance(
+                float(del_obj.latitude),
+                float(del_obj.longitude),
+                float(order_obj.restaurant.latitude),
+                float(order_obj.restaurant.longitude)
+            )
+
+            if distance > 8:
+                return Response(
+                    {"message": "Order is outside your delivery radius"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            
+
+            del_obj.person_status = 'busy'
+            del_obj.save(update_fields=['person_status'])
+            order_obj.status = 'accepted'
+            order_obj.delivery_person = del_obj
+            order_obj.save(update_fields=['status', 'delivery_person'])
+            
+
+        return Response(
+            {
+                "message": "Order accepted successfully",
+                "order_id": order_obj.pk
+            },
+            status=status.HTTP_200_OK
+        )
+@extend_schema(tags=["restaurant"])
+class restaurant_acceptance(viewsets.ViewSet):
+    permission_classes = [Isrestaurant]
+    @extend_schema(
+           summary="Accept an available order",
+                 
+                   request=inline_serializer(
+                       name="OrderAcceptanceRequest",
+                       fields={
+                           "order_id": serializers.IntegerField(min_value=1)
+                       }
+                   ),
+                   responses=None
+    )
+
+    def create(self, request):
+        order_id = request.data.get('order_id')
+
+        if order_id is None:
+            return Response(
+                {"message": "Order ID is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if type(order_id) is not int or order_id <= 0:
+            return Response(
+                {"message": "Order ID must be a positive integer"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        restaurant_obj = get_object_or_404(
+            restaurant,
+            res_login=request.user
+        )
+
+        order_obj = get_object_or_404(
+            order,
+            pk=order_id,
+            restaurant_id=restaurant_obj.pk
+        )
+
+        updated = order.objects.filter(
+            pk=order_obj.pk,
+            restaurant_id=restaurant_obj.pk,
+            status='accepted'
+        ).update(status='confirmed')
+
+        if not updated:
+            return Response(
+                {"message": "Order is not available for confirmation"},
+                status=status.HTTP_409_CONFLICT
+            )
+
+        return Response(
+            {"message": "Order confirmed"},
             status=status.HTTP_200_OK
         )

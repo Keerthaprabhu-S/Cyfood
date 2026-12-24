@@ -16,4 +16,6 @@ class orderSerializer(serializers.ModelSerializer):
     class Meta:
         model=order
         fields='__all__'
+
+
    

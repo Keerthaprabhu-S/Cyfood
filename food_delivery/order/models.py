@@ -4,6 +4,11 @@ from restaurant.models import restaurant,food
 from delivery_person.models import delivery_person
 
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils import timezone
+from datetime import timedelta
+
+def get_expire_time():
+    return timezone.now() + timedelta(minutes=10)
 STATE_CHOICES = [
     ("Andhra Pradesh", "Andhra Pradesh"),
     ("Arunachal Pradesh", "Arunachal Pradesh"),
@@ -47,6 +52,10 @@ order_status = [
     ('pending', 'Pending'),
     ('delivered', 'Delivered'),
     ('cancelled', 'Cancelled'),
+     ('accepted', 'Accepted'),
+     ('confirmed','Confirmed'),
+     ('picked_up', 'Picked Up'),
+     ('expired', 'Expired'),
     ('rejected', 'Rejected')
 ]
 class order(models.Model):
@@ -76,7 +85,9 @@ class order(models.Model):
             MinValueValidator(-180),
             MaxValueValidator(180)
         ]
-    )
+            )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expire_time = models.DateTimeField(default=get_expire_time)
     food_charge=models.IntegerField()
     delivery_charge=models.IntegerField()
     total_amount=models.IntegerField()
